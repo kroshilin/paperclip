@@ -1,0 +1,55 @@
+name: Calendly availability check
+
+on:
+  schedule:
+    # Hourly, top of each hour (UTC). GitHub Actions cron is UTC and not
+    # guaranteed to run exactly on the minute under load — acceptable for this
+    # monitoring use case.
+    - cron: "0 * * * *"
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "pnpm"
+
+      - name: Install
+        working-directory: apps/calendly-availability-checker
+        run: pnpm install --frozen-lockfile=false
+
+      - name: Typecheck
+        working-directory: apps/calendly-availability-checker
+        run: pnpm typecheck
+
+      - name: Run hourly check
+        working-directory: apps/calendly-availability-checker
+        env:
+          DRY_RUN: "0"
+          PROVIDER: ${{ vars.CALENDLY_PROVIDER || 'api' }}
+          CALENDLY_TOKEN: ${{ secrets.CALENDLY_TOKEN }}
+          CALENDLY_USER_URI: ${{ secrets.CALENDLY_USER_URI }}
+          CALENDLY_EVENT_SLUG: ${{ vars.CALENDLY_EVENT_SLUG || 'demo-with-mellow' }}
+          CALENDLY_EVENT_URL: ${{ vars.CALENDLY_EVENT_URL || 'https://calendly.com/d/dz2z-g2v-zmj/demo-with-mellow' }}
+          WINDOW_HOURS: ${{ vars.WINDOW_HOURS || '24' }}
+          SLACK_PROVIDER: ${{ vars.SLACK_PROVIDER || 'webhook' }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.SLACK_CHANNEL || '#availability' }}
+          TELEGRAM_PROVIDER: ${{ vars.TELEGRAM_PROVIDER || 'bot' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+        run: npx tsx src/index.ts

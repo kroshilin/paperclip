@@ -1,0 +1,27 @@
+{
+  "name": "calendly-availability-checker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hourly Calendly availability checker that reports to Slack and alerts Telegram on no slots.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "daemon": "tsx src/index.ts --daemon",
+    "dev": "tsx src/index.ts",
+    "dev:dry-run": "tsx src/index.ts --dry-run --provider=mock",
+    "dry-run": "tsx src/index.ts --dry-run --provider=mock",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}
