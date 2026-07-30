@@ -88,7 +88,7 @@ export function loadConfig(args: LoadArgs): AppConfig {
     : asKind(args.provider ?? env.PROVIDER, CALENDLY_KINDS, "api");
   const slackProvider = dryRun
     ? "mock"
-    : asKind(args.slackProvider ?? env.SLACK_PROVIDER, SLACK_KINDS, "webhook");
+    : asKind(args.slackProvider ?? env.SLACK_PROVIDER, SLACK_KINDS, "bot");
   const telegramProvider = dryRun
     ? "mock"
     : asKind(

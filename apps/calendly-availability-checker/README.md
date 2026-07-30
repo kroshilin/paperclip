@@ -62,7 +62,7 @@ See [`.env.example`](.env.example) for the full list. Highlights:
 | `PROVIDER` | `api` | Calendly provider: `api` / `scrape` / `mock`. |
 | `CALENDLY_TOKEN` | — | Calendly Personal Access Token (api only). |
 | `CALENDLY_USER_URI` | — | `https://api.calendly.com/users/<id>` (api only). |
-| `SLACK_PROVIDER` | `webhook` | `webhook` / `bot` / `mock`. |
+| `SLACK_PROVIDER` | `bot` | `webhook` / `bot` / `mock`. |
 | `SLACK_WEBHOOK_URL` | — | Incoming webhook URL (webhook only). |
 | `SLACK_BOT_TOKEN` | — | `xoxb-…` token (bot only). |
 | `SLACK_CHANNEL` | `#availability` | Channel (bot only). |
@@ -159,16 +159,20 @@ pnpm test
 Vitest covers the weekend/window logic and the checker's business-day slot
 filtering.
 
-## Open config questions for the board
+## Config decisions (MEL-115) — resolved
 
-This build is fully env/config-driven, but the following still need to be
-provided by the board (tracked in MEL-115):
+The board has decided the integration methods; only the actual secret values
+are still outstanding (fill them into `.env` on this server, do not commit
+them):
 
-1. **Calendly access method** — recommended: Personal Access Token. Provide the
-   token and the `CALENDLY_USER_URI`. If only the public page is allowed, set
-   `PROVIDER=scrape` (best-effort).
-2. **Slack** — channel + either an incoming webhook URL (`SLACK_PROVIDER=webhook`)
-   or a bot token + channel (`SLACK_PROVIDER=bot`).
-3. **Telegram** — bot token + the list of chat IDs to alert.
+1. **Calendly access method** — resolved: **API (Personal Access Token)**.
+   Set `PROVIDER=api`, `CALENDLY_TOKEN`, `CALENDLY_USER_URI`.
+2. **Slack delivery method** — resolved: **bot token + channel**.
+   Set `SLACK_PROVIDER=bot`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL`.
+3. **Telegram** — bot token + the list of chat IDs to alert. Set
+   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS`.
 4. **Runtime target** — resolved: local cron on this server (see
    [Deployment](#deployment) above; no external git push or CI required).
+
+Still needed: the actual secret values for (1)–(3) above, placed directly in
+`apps/calendly-availability-checker/.env` on this server.
