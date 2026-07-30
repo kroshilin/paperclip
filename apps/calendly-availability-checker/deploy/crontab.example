@@ -1,0 +1,12 @@
+# Example crontab entry for running the checker hourly on this server.
+#
+# Install with either:
+#   bash deploy/install-cron.sh      (adds/updates the line automatically)
+# or manually:
+#   crontab -e
+# and paste a line like the one below, adjusting the path to where this repo
+# lives on the server.
+#
+# Runs at the top of every hour and appends output to a log file.
+
+0 * * * * /path/to/apps/calendly-availability-checker/deploy/run.sh >> /var/log/calendly-checker.log 2>&1

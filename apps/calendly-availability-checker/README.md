@@ -91,27 +91,47 @@ without credentials.
 
 ## Deployment
 
-### Default: GitHub Actions schedule
+### Default: local cron on this server
 
-The recommended default is a **GitHub Actions scheduled workflow** — it needs no
-server, no long-running container, and is free for an hourly cron. Secrets are
-stored as repository/organization secrets and injected as env vars.
-
-See [deploy/github-actions.yml](deploy/github-actions.yml). Add the env vars
-from `.env.example` as repository secrets, then enable the workflow.
-
-### Container / cron
-
-For a long-running process instead, use the Dockerfile:
+Per the project decision (no external git remote / CI needed — this runs
+locally on the same server that hosts the rest of the stack), the default
+runtime is a **plain cron job on this box**, not GitHub Actions:
 
 ```bash
 cd apps/calendly-availability-checker
-docker build -f deploy/Dockerfile -t calendly-checker .
-docker run --rm --env-file .env calendly-checker            # one check
-docker run --rm --env-file .env -e DAEMON=1 calendly-checker # hourly loop
+pnpm install
+cp .env.example .env        # fill in real credentials (see below)
+bash deploy/install-cron.sh # installs/updates the hourly crontab entry
 ```
 
-Or schedule the one-shot run with any system cron (`pnpm dev`).
+`deploy/install-cron.sh` is idempotent (safe to re-run) and installs:
+
+```
+0 * * * * apps/calendly-availability-checker/deploy/run.sh >> /var/log/calendly-checker.log 2>&1
+```
+
+`deploy/run.sh` loads `.env` and runs one check (`pnpm dev`). See
+[deploy/crontab.example](deploy/crontab.example) to install the line by hand
+instead. Until `.env` has real credentials, hourly runs fail fast with a clear
+`Missing required environment variable` log line — no crash, no false alerts.
+
+Check it's running: `tail -f /var/log/calendly-checker.log` and
+`crontab -l`.
+
+### Alternatives (not the default)
+
+- **GitHub Actions** — [deploy/github-actions.yml](deploy/github-actions.yml)
+  is kept for reference if this ever needs to run off-server (e.g. secrets
+  stored as repo secrets instead of a local `.env`). Not used by default.
+- **Container** — for a long-running process instead of cron, use the
+  Dockerfile:
+
+  ```bash
+  cd apps/calendly-availability-checker
+  docker build -f deploy/Dockerfile -t calendly-checker .
+  docker run --rm --env-file .env calendly-checker            # one check
+  docker run --rm --env-file .env -e DAEMON=1 calendly-checker # hourly loop
+  ```
 
 ## Weekend rule — reference
 
@@ -150,6 +170,5 @@ provided by the board (tracked in MEL-115):
 2. **Slack** — channel + either an incoming webhook URL (`SLACK_PROVIDER=webhook`)
    or a bot token + channel (`SLACK_PROVIDER=bot`).
 3. **Telegram** — bot token + the list of chat IDs to alert.
-4. **Runtime target** — default is GitHub Actions hourly schedule (no server,
-   free, secrets-managed). Alternatives (container/cron, serverless) are
-   supported; pick one and we'll wire the secrets.
+4. **Runtime target** — resolved: local cron on this server (see
+   [Deployment](#deployment) above; no external git push or CI required).
