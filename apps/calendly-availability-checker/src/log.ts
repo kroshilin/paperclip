@@ -14,7 +14,7 @@ export function log(level: Level, msg: string, extra?: unknown): void {
   console[level === "error" ? "error" : "log"](line);
   if (extra !== undefined) {
     // eslint-disable-next-line no-console
-    console.log(JSON.stringify(extra));
+    console.log(extra instanceof Error ? extra.stack : JSON.stringify(extra));
   }
 }
 

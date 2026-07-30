@@ -18,9 +18,9 @@ function parseArgs(argv: string[]): {
     if (arg === "--dry-run") out.dryRun = true;
     else if (arg === "--daemon") out.daemon = true;
     else if (arg.startsWith("--provider=")) out.provider = arg.slice(11);
-    else if (arg.startsWith("--slack-provider=")) out.slackProvider = arg.slice(16);
+    else if (arg.startsWith("--slack-provider=")) out.slackProvider = arg.slice(17);
     else if (arg.startsWith("--telegram-provider="))
-      out.telegramProvider = arg.slice(19);
+      out.telegramProvider = arg.slice(20);
     else if (arg === "-h" || arg === "--help") {
       // eslint-disable-next-line no-console
       console.log(USAGE);

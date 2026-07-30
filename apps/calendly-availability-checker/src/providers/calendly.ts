@@ -6,8 +6,23 @@ const CALENDLY_API = "https://api.calendly.com";
 
 interface CalendlyApiSlot {
   start_time: string;
-  end_time: string;
   status: string;
+}
+
+async function getEventTypeDurationMinutes(
+  token: string,
+  eventTypeUri: string,
+): Promise<number> {
+  const res = await fetch(eventTypeUri, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Calendly event_type lookup failed: ${res.status} ${await res.text()}`,
+    );
+  }
+  const body = (await res.json()) as { resource?: { duration?: number } };
+  return body.resource?.duration ?? 30;
 }
 
 function parseIsoTime(value: string): number {
@@ -40,6 +55,7 @@ export async function getEventTypeId(
 export class ApiCalendlyProvider implements CalendlyProvider {
   readonly name = "calendly:api";
   private eventTypeId: string | null = null;
+  private durationMinutes: number | null = null;
 
   constructor(
     private token: string,
@@ -57,13 +73,33 @@ export class ApiCalendlyProvider implements CalendlyProvider {
     return this.eventTypeId;
   }
 
+  private async ensureDuration(eventTypeId: string): Promise<number> {
+    if (this.durationMinutes != null) return this.durationMinutes;
+    this.durationMinutes = await getEventTypeDurationMinutes(
+      this.token,
+      eventTypeId,
+    );
+    return this.durationMinutes;
+  }
+
   async fetchSlots(windowStart: Date, windowEnd: Date): Promise<TimeSlot[]> {
     const eventTypeId = await this.ensureEventType();
+    const durationMinutes = await this.ensureDuration(eventTypeId);
+    // Calendly's API rejects `start_time` values that are not strictly in the
+    // future (400 "start_time must be in the future"). `windowStart` is
+    // effectively "now" from the caller's perspective, so by the time this
+    // request reaches Calendly it can already be in the past. Nudge the
+    // outgoing API param forward by a small buffer — this only affects what
+    // we ask Calendly for, not the report's window boundaries or the
+    // weekend-rule computation upstream.
+    const apiStart = new Date(
+      Math.max(windowStart.getTime(), Date.now() + 60_000),
+    );
     const url = new URL(`${CALENDLY_API}/event_type_available_times`);
     url.searchParams.set("event_type", eventTypeId);
     url.searchParams.set(
       "start_time",
-      windowStart.toISOString().replace(/\.\d{3}Z$/, "Z"),
+      apiStart.toISOString().replace(/\.\d{3}Z$/, "Z"),
     );
     url.searchParams.set(
       "end_time",
@@ -79,9 +115,16 @@ export class ApiCalendlyProvider implements CalendlyProvider {
       );
     }
     const body = (await res.json()) as { collection?: CalendlyApiSlot[] };
+    // The `event_type_available_times` response only returns `start_time`
+    // (no `end_time`) — derive the slot end from the event type's duration.
     const slots: TimeSlot[] = (body.collection ?? [])
       .filter((s) => s.status === "available" || s.status === "unbooked")
-      .map((s) => ({ start: s.start_time, end: s.end_time }))
+      .map((s) => ({
+        start: s.start_time,
+        end: new Date(
+          parseIsoTime(s.start_time) + durationMinutes * 60 * 1000,
+        ).toISOString(),
+      }))
       .sort((a, b) => parseIsoTime(a.start) - parseIsoTime(b.start));
     return slots;
   }

@@ -161,18 +161,57 @@ filtering.
 
 ## Config decisions (MEL-115) — resolved
 
-The board has decided the integration methods; only the actual secret values
-are still outstanding (fill them into `.env` on this server, do not commit
-them):
+The board has decided the integration methods and provided real secret values,
+which have been verified end-to-end against live Calendly/Slack/Telegram
+(2026-07-30):
 
 1. **Calendly access method** — resolved: **API (Personal Access Token)**.
-   Set `PROVIDER=api`, `CALENDLY_TOKEN`, `CALENDLY_USER_URI`.
+   `PROVIDER=api`, `CALENDLY_TOKEN`, `CALENDLY_USER_URI` — verified against the
+   real `demo-with-mellow` event (`event_types` lookup +
+   `event_type_available_times`, 21 real slots returned).
 2. **Slack delivery method** — resolved: **bot token + channel**.
-   Set `SLACK_PROVIDER=bot`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL`.
-3. **Telegram** — bot token + the list of chat IDs to alert. Set
-   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS`.
-4. **Runtime target** — resolved: local cron on this server (see
-   [Deployment](#deployment) above; no external git push or CI required).
+   `SLACK_PROVIDER=bot`, `SLACK_BOT_TOKEN`, `SLACK_CHANNEL` — verified with a
+   real `chat.postMessage` call.
+3. **Telegram** — bot token + chat IDs — resolved and verified with a real
+   `sendMessage` call.
+4. **Runtime target** — see note below: OS-level cron is not available in
+   this execution sandbox (no `crontab` write permission for the app's
+   process user), so the default is a **Paperclip routine** instead of a
+   plain crontab entry. `deploy/install-cron.sh` / `deploy/crontab.example`
+   are kept for any environment where OS cron *is* available.
 
-Still needed: the actual secret values for (1)–(3) above, placed directly in
-`apps/calendly-availability-checker/.env` on this server.
+Real secrets live only in `apps/calendly-availability-checker/.env` on the
+execution host (gitignored, never committed).
+
+### Bugs found & fixed while verifying with real credentials
+
+1. **CLI flag parsing off-by-one** (`src/index.ts`) — `--slack-provider=` and
+   `--telegram-provider=` sliced one character short, leaving a leading `=` in
+   the parsed value (e.g. `--slack-provider=bot` → `"=bot"`), which then
+   failed provider validation. Fixed the slice offsets.
+2. **Missing `end_time` in Calendly's real response** (`src/providers/calendly.ts`)
+   — `event_type_available_times` only returns `start_time` + `status`, not
+   `end_time` as originally assumed. This crashed report formatting
+   (`Invalid time value`). Fixed by fetching the event type's `duration`
+   (minutes) once and deriving `end = start + duration`.
+3. **Calendly rejects a `start_time` that isn't strictly in the future**
+   (`src/providers/calendly.ts`) — sending "now" as `start_time` intermittently
+   400s once the request reaches Calendly a few hundred ms later. Fixed by
+   nudging only the outgoing API parameter forward (never the report's window
+   boundaries or the weekend-rule computation).
+
+All three are covered by tests (`tests/calendly-api-provider.test.ts`,
+existing `tests/checker.test.ts`).
+
+## Runtime target — Paperclip routine (not OS cron)
+
+The execution sandbox's app user cannot write to `/var/spool/cron/crontabs`
+(the `crontab` binary here isn't installed setgid), so OS-level cron is not
+usable as-is on this host. Instead, an hourly **Paperclip routine** assigned
+to the CTO agent fires on a `0 * * * *` schedule trigger; each fire creates an
+execution issue that the agent picks up in its normal heartbeat flow and runs
+the check from this same checked-out workspace (`.env` already in place).
+This keeps the run cadence and audit trail inside Paperclip instead of
+depending on host-level cron access. If a future deployment target *does*
+have proper cron access, `deploy/install-cron.sh` remains the drop-in option.
+
