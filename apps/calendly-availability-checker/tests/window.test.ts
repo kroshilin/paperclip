@@ -70,23 +70,36 @@ describe("computeWindow — Friday evening rule", () => {
   });
 });
 
-describe("computeWindow — start lands on a weekend", () => {
-  it("expands a Saturday-morning end (Sunday) forward to Monday", () => {
-    // Saturday 09:00 + 24h = Sunday 09:00 (weekend) → pushed to Monday 09:00.
-    // start is never moved; end reaches into Monday (business) hours.
-    const now = new Date("2026-08-01T09:00:00Z"); // Saturday
+describe("computeWindow — now lands on a weekend (start is re-anchored)", () => {
+  it("anchors a Saturday-night run's start to Monday at the same time", () => {
+    // Saturday 21:00 (a weekend) → start anchored to Monday 21:00, then
+    // end = start + 24h = Tuesday 21:00 (both business days).
+    const now = new Date("2026-08-01T21:00:00Z"); // Saturday
     const { start, end } = computeWindow(now, 24);
-    expect(start).toEqual(new Date("2026-08-01T09:00:00Z"));
-    expect(end).toEqual(new Date("2026-08-03T09:00:00Z")); // Monday 09:00
+    expect(start).toEqual(new Date("2026-08-03T21:00:00Z")); // Monday
+    expect(end).toEqual(new Date("2026-08-04T21:00:00Z")); // Tuesday
+    expect(isBusinessDay(start)).toBe(true);
     expect(isBusinessDay(end)).toBe(true);
   });
 
-  it("keeps a Sunday start whose +windowHours already lands on a business day", () => {
-    // Sunday 10:00 + 24h = Monday 10:00 (business) — no expansion needed.
+  it("anchors a Sunday run's start to Monday at the same time", () => {
+    // Sunday 10:00 (a weekend) → start anchored to Monday 10:00, then
+    // end = start + 24h = Tuesday 10:00.
     const now = new Date("2026-08-02T10:00:00Z"); // Sunday
     const { start, end } = computeWindow(now, 24);
-    expect(start).toEqual(new Date("2026-08-02T10:00:00Z"));
-    expect(end).toEqual(new Date("2026-08-03T10:00:00Z"));
+    expect(start).toEqual(new Date("2026-08-03T10:00:00Z")); // Monday
+    expect(end).toEqual(new Date("2026-08-04T10:00:00Z")); // Tuesday
+    expect(isBusinessDay(start)).toBe(true);
+    expect(isBusinessDay(end)).toBe(true);
+  });
+
+  it("still applies the trailing-edge rule after anchoring, when +windowHours lands back on a weekend", () => {
+    // Saturday start anchors to Monday 09:00; a short window keeps end on
+    // Monday too (sanity check that anchoring composes with a small window).
+    const now = new Date("2026-08-01T09:00:00Z"); // Saturday
+    const { start, end } = computeWindow(now, 2);
+    expect(start).toEqual(new Date("2026-08-03T09:00:00Z")); // Monday
+    expect(end).toEqual(new Date("2026-08-03T11:00:00Z")); // Monday, +2h
   });
 });
 
